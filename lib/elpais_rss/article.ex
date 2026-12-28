@@ -67,9 +67,9 @@ defmodule ElpaisRss.Article do
 
   defp paragraphs(html) do
     html
-    |> LazyHTML.from_fragment()
-    |> LazyHTML.query("p")
-    |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
+    |> Floki.parse_fragment!()
+    |> Floki.find("p")
+    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
     |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "Seguir leyendo")))
     |> Enum.join("\n\n")
   end

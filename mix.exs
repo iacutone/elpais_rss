@@ -26,8 +26,8 @@ defmodule ElpaisRss.MixProject do
       {:ex_aws, "~> 2.0"},
       {:ex_aws_ses, "~> 2.0"},
       {:feeder_ex, git: "https://github.com/KristerV/feeder_ex.git"},
+      {:floki, "~> 0.38"},
       {:jason, "~> 1.4"},
-      {:lazy_html, "~> 0.1"},
       {:req, "~> 0.7.1"},
       {:readability, "~> 0.12"}
     ]
