@@ -3,7 +3,7 @@ defmodule ElpaisRss.Translate do
   Translate Spanish text into English
   """
 
-  @model_url "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+  @model_url "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
 
   @doc "Translate a given corpus of text with Google Gemini LLM"
   def translate(text) do

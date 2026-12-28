@@ -1,6 +1,6 @@
 # ElpaisRss
 
-Backend for [Master Spanish Today](https://masterspanish.today)
+Backend for [Master Spanish Today](https://spanish.iacut.one)
 
 ## Installation
 

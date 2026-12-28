@@ -3,6 +3,8 @@ defmodule ElpaisRss.Email do
   Retrieve emails from provider and email clients
   """
 
+  @from "hello@spanish.iacut.one"
+
   @doc "Fetch subscriber emails from MailChimp"
   def fetch do
     with {:ok, %{body: body}} <- HTTPoison.get(Application.fetch_env!(:elpais_rss, :mailchimp_unsubscribe_endpoint), headers()),
@@ -17,24 +19,40 @@ defmodule ElpaisRss.Email do
     end
   end
 
-  @doc "Send emails with AWS SES"
+  @doc "Send emails with AWS SES. Attempts every recipient, then raises if any send failed."
   def send(article, emails) do
     %{title: title, text: text} = article
 
-    Enum.each(emails, fn email ->
-      ExAws.SES.send_email(
-        %{to: [email], bcc: [], cc: []},
-        %{
-          body: %{text: %{data: text, charset: "UTF-8"}},
-          subject: %{data: title, charset: "UTF-8"}
-        },
-        "hello@masterspanish.today"
-      )
-      |> ExAws.request(
-        access_key_id: Application.fetch_env!(:elpais_rss, :aws_access_key),
-        secret_access_key: Application.fetch_env!(:elpais_rss, :aws_secret_key)
-      )
-    end)
+    failures =
+      Enum.flat_map(emails, fn email ->
+        case send_one(email, title, text) do
+          {:ok, _} -> []
+          # Actions logs are public, so keep subscriber addresses out of them
+          {:error, reason} -> [String.replace(inspect(reason), email, "[recipient]")]
+        end
+      end)
+
+    if failures != [] do
+      raise "SES failed to send #{length(failures)} of #{length(emails)} emails: " <>
+              Enum.join(Enum.uniq(failures), "; ")
+    end
+
+    :ok
+  end
+
+  defp send_one(email, title, text) do
+    ExAws.SES.send_email(
+      %{to: [email], bcc: [], cc: []},
+      %{
+        body: %{text: %{data: text, charset: "UTF-8"}},
+        subject: %{data: title, charset: "UTF-8"}
+      },
+      @from
+    )
+    |> ExAws.request(
+      access_key_id: Application.fetch_env!(:elpais_rss, :aws_access_key),
+      secret_access_key: Application.fetch_env!(:elpais_rss, :aws_secret_key)
+    )
   end
 
   defp headers do
