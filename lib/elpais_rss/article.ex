@@ -6,7 +6,11 @@ defmodule ElpaisRss.Article do
   # Bot-protection pages come back as a sentence or two; real articles are far longer
   @min_article_length 500
 
-  @doc "Fetch the first RSS entry's id and summarize the article text"
+  @doc """
+  Fetch the first RSS entry and its article text.
+
+  Falls back to the excerpt in the feed when the article page is blocked.
+  """
   def fetch do
     # Leave Accept-Encoding to Req: setting it here disables automatic decompression
     headers = [
@@ -18,12 +22,56 @@ defmodule ElpaisRss.Article do
     ]
 
     with {:ok, %{body: body}} <- Req.get(url(), headers: headers),
-         {:ok, %{entries: [%{id: id} | _]}, _} <- FeederEx.parse(body),
-         %{title: title, article_text: article_text} <- Readability.summarize(id),
-         :ok <- validate(title, article_text) do
+         {:ok, %{entries: [entry | _]}, _} <- FeederEx.parse(body),
+         {:ok, title, article_text} <- full_article(entry, body) do
       translated_text = ElpaisRss.Translate.translate(article_text)
       %{title: title, text: compose_article_text(article_text, translated_text)}
     end
+  end
+
+  defp full_article(%{id: id} = entry, feed_body) do
+    with %{title: title, article_text: text} <- summarize(id),
+         :ok <- validate(title, text) do
+      {:ok, title, text}
+    else
+      error -> feed_article(entry, feed_body, error)
+    end
+  end
+
+  defp summarize(id) do
+    Readability.summarize(id)
+  rescue
+    error in HTTPoison.Error -> {:error, error}
+  end
+
+  defp feed_article(%{title: title, id: id}, feed_body, page_error) do
+    case excerpt(feed_body) do
+      "" -> {:error, {:no_article_or_excerpt, page_error}}
+      text -> {:ok, title, text <> "\n\nArtículo completo: #{id}"}
+    end
+  end
+
+  @doc "Plain text of the first item's content:encoded, which FeederEx does not expose"
+  def excerpt(feed_body) do
+    {doc, _} = feed_body |> :binary.bin_to_list() |> :xmerl_scan.string(quiet: true)
+
+    case :xmerl_xpath.string(~c"//item", doc) do
+      [item | _] ->
+        {:xmlObj, :string, html} = :xmerl_xpath.string(~c"string(content:encoded)", item)
+        html |> List.to_string() |> paragraphs()
+
+      [] ->
+        ""
+    end
+  end
+
+  defp paragraphs(html) do
+    html
+    |> Floki.parse_fragment!()
+    |> Floki.find("p")
+    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+    |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "Seguir leyendo")))
+    |> Enum.join("\n\n")
   end
 
   defp validate(title, text) when is_binary(title) and is_binary(text) do

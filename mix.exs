@@ -14,7 +14,7 @@ defmodule ElpaisRss.MixProject do
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
-      extra_applications: [:logger],
+      extra_applications: [:logger, :xmerl],
       mod: {ElpaisRss.Application, []}
     ]
   end
@@ -26,6 +26,7 @@ defmodule ElpaisRss.MixProject do
       {:ex_aws, "~> 2.0"},
       {:ex_aws_ses, "~> 2.0"},
       {:feeder_ex, git: "https://github.com/KristerV/feeder_ex.git"},
+      {:floki, "~> 0.38"},
       {:jason, "~> 1.4"},
       {:req, "~> 0.7.1"},
       {:readability, "~> 0.12"}
