@@ -3,7 +3,8 @@ name: Run ElPais RSS
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 16 * * *'  # 11 AM EST (16:00 UTC) / 11 AM EDT (15:00 UTC during DST)
+    - cron: '0 12 * * *'  # Noon Eastern; GitHub often starts scheduled runs late
+      timezone: "America/New_York"
 
 jobs:
   run:

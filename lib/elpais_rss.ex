@@ -3,6 +3,8 @@ defmodule ElpaisRss do
   All-encompassing run/0 function for `ElpaisRss`.
   """
 
+  require Logger
+
   alias ElpaisRss.Article
   alias ElpaisRss.Email
 
@@ -13,7 +15,10 @@ defmodule ElpaisRss do
 
     :ok = Email.send(article, emails)
 
-    Req.get!(Application.fetch_env!(:elpais_rss, :cronhub_url))
+    # The emails are already out, so a monitoring outage must not fail the run
+    with {:error, error} <- Req.get(Application.fetch_env!(:elpais_rss, :cronhub_url), retry: false) do
+      Logger.warning("Emails sent, but the Cronhub ping failed: #{inspect(error)}")
+    end
   end
 
   defp fetch_article! do
