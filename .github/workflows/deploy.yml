@@ -3,7 +3,8 @@ name: Run ElPais RSS
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 16 * * *'  # 11 AM EST (16:00 UTC) / 11 AM EDT (15:00 UTC during DST)
+    - cron: '0 12 * * *'  # Noon Eastern; GitHub often starts scheduled runs late
+      timezone: "America/New_York"
 
 jobs:
   run:
@@ -40,7 +41,6 @@ jobs:
           EL_PAIS_RSS_URL: ${{ secrets.EL_PAIS_RSS_URL }}
           MAILCHIMP_API_KEY: ${{ secrets.MAILCHIMP_API_KEY }}
           GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
-          CRONHUB_URL: ${{ secrets.CRONHUB_URL }}
           MAILCHIMP_UNSUBSCRIBE_ENDPOINT: ${{ secrets.MAILCHIMP_UNSUBSCRIBE_ENDPOINT }}
           MIX_ENV: prod
         run: mix run -e "ElpaisRss.run()"

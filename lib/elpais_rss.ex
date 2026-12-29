@@ -11,9 +11,7 @@ defmodule ElpaisRss do
     article = fetch_article!()
     emails = fetch_emails!()
 
-    :ok = Email.send(article, emails)
-
-    Req.get!(Application.fetch_env!(:elpais_rss, :cronhub_url))
+    Email.send(article, emails)
   end
 
   defp fetch_article! do

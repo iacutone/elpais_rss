@@ -7,15 +7,13 @@ defmodule ElpaisRss.Email do
 
   @doc "Fetch subscriber emails from MailChimp"
   def fetch do
-    with {:ok, %{body: body}} <- HTTPoison.get(Application.fetch_env!(:elpais_rss, :mailchimp_unsubscribe_endpoint), headers()),
-         {:ok, %{"members" => members}} <- Jason.decode(body) do
-      Enum.reduce(members, [], fn
-        %{"status" => "subscribed", "email_address" => email}, acc ->
-          [email | acc]
+    url = Application.fetch_env!(:elpais_rss, :mailchimp_unsubscribe_endpoint)
+    # MailChimp returns only 10 members by default; 1000 is the maximum per request
+    params = [status: "subscribed", count: 1000]
 
-        _, acc ->
-          acc
-      end)
+    with {:ok, %{body: body}} <- HTTPoison.get(url, headers(), params: params),
+         {:ok, %{"members" => members}} <- Jason.decode(body) do
+      Enum.map(members, & &1["email_address"])
     end
   end
 
