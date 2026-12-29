@@ -19,7 +19,9 @@ defmodule ElpaisRss.Article do
 
     with {:ok, %{body: body}} <- Req.get(url(), headers: headers),
          {:ok, %{entries: [%{id: id} | _]}, _} <- FeederEx.parse(body),
-         %{title: title, article_text: article_text} <- Readability.summarize(id),
+         {:ok, %{body: html}} when is_binary(html) <- Req.get(id),
+         title = Readability.title(html),
+         article_text = html |> Readability.article(page_url: id) |> Readability.readable_text(),
          :ok <- validate(title, article_text) do
       translated_text = ElpaisRss.Translate.translate(article_text)
       %{title: title, text: compose_article_text(article_text, translated_text)}

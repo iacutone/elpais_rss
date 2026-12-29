@@ -1,5 +1,7 @@
 import Config
 
+config :ex_aws, http_client: ExAws.Request.Req
+
 config :elpais_rss,
   aws_access_key: System.get_env("SES_ACCESS_KEY_ID"),
   aws_secret_key: System.get_env("SES_SECRET_ACCESS_KEY"),
