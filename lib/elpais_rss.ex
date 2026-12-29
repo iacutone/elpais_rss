@@ -11,10 +11,7 @@ defmodule ElpaisRss do
     article = fetch_article!()
     emails = fetch_emails!()
 
-    :ok = Email.send(article, emails)
-
-    # Not get!/1: a Cronhub outage must not fail the run after emails are sent
-    Req.get(Application.fetch_env!(:elpais_rss, :cronhub_url), retry: false)
+    Email.send(article, emails)
   end
 
   defp fetch_article! do

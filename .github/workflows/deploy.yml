@@ -41,7 +41,6 @@ jobs:
           EL_PAIS_RSS_URL: ${{ secrets.EL_PAIS_RSS_URL }}
           MAILCHIMP_API_KEY: ${{ secrets.MAILCHIMP_API_KEY }}
           GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
-          CRONHUB_URL: ${{ secrets.CRONHUB_URL }}
           MAILCHIMP_UNSUBSCRIBE_ENDPOINT: ${{ secrets.MAILCHIMP_UNSUBSCRIBE_ENDPOINT }}
           MIX_ENV: prod
         run: mix run -e "ElpaisRss.run()"
