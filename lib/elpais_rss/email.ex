@@ -11,8 +11,8 @@ defmodule ElpaisRss.Email do
     # MailChimp returns only 10 members by default; 1000 is the maximum per request
     params = [status: "subscribed", count: 1000]
 
-    with {:ok, %{body: body}} <- HTTPoison.get(url, headers(), params: params),
-         {:ok, %{"members" => members}} <- Jason.decode(body) do
+    with {:ok, %{body: %{"members" => members}}} <-
+           Req.get(url, auth: {:basic, "anystring:#{api_key()}"}, params: params) do
       Enum.map(members, & &1["email_address"])
     end
   end
@@ -53,13 +53,7 @@ defmodule ElpaisRss.Email do
     )
   end
 
-  defp headers do
-    credentials_encoded = Base.encode64("anystring:#{auth()}")
-
-    [{"Authorization", "Basic #{credentials_encoded}"}]
-  end
-
-  defp auth do
+  defp api_key do
     Application.fetch_env!(:elpais_rss, :mailchimp_api_key)
   end
 end
