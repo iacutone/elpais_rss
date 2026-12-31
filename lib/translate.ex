@@ -33,7 +33,7 @@ defmodule ElpaisRss.Translate do
         headers: [{"x-goog-api-key", gemeni_api_key()}],
         method: :post,
         receive_timeout: :timer.seconds(5_500),
-        url: @model_url
+        url: Application.get_env(:elpais_rss, :gemini_url, @model_url)
       )
 
     case Req.Request.run_request(req) do
