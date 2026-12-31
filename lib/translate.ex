@@ -17,7 +17,7 @@ defmodule ElpaisRss.Translate do
   @doc "Return the text with an English translation after each paragraph, or raise"
   def translate(text) do
     response =
-      Req.post!(Application.get_env(:elpais_rss, :gemini_url, @model_url),
+      Req.post!(@model_url,
         headers: [{"x-goog-api-key", Application.fetch_env!(:elpais_rss, :google_gemini_api_key)}],
         json: %{
           system_instruction: %{parts: [%{text: @prompt}]},

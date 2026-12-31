@@ -22,12 +22,12 @@ defmodule ElpaisRss.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:bandit, "~> 1.0", only: :test},
       {:castore, "~> 1.0"},
       {:ex_aws, "~> 2.0"},
       {:ex_aws_ses, "~> 2.0"},
       {:floki, "~> 0.38"},
       {:jason, "~> 1.4"},
+      {:plug, "~> 1.0", only: :test},
       {:req, "~> 0.7.1"}
     ]
   end
