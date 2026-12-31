@@ -3,10 +3,14 @@ defmodule ElpaisRss.Article do
   Retrieve the latest article
   """
 
-  # Bot-protection pages come back as a sentence or two; real articles are far longer
-  @min_article_length 500
+  # Some stories in the feed have little or no text, so skip those
+  @min_length 200
 
-  @doc "Fetch the first RSS entry's id and summarize the article text"
+  @doc """
+  Translate the first feed story that has enough text.
+
+  Uses the text in the feed because El País blocks requests for the article pages.
+  """
   def fetch do
     # Leave Accept-Encoding to Req: setting it here disables automatic decompression
     headers = [
@@ -17,36 +21,50 @@ defmodule ElpaisRss.Article do
       {"Pragma", "no-cache"}
     ]
 
-    with {:ok, %{body: body}} <- Req.get(url(), headers: headers),
-         {:ok, %{entries: [%{id: id} | _]}, _} <- FeederEx.parse(body),
-         {:ok, %{body: html}} when is_binary(html) <- Req.get(id),
-         title = Readability.title(html),
-         article_text = html |> Readability.article(page_url: id) |> Readability.readable_text(),
-         :ok <- validate(title, article_text) do
-      translated_text = ElpaisRss.Translate.translate(article_text)
-      %{title: title, text: compose_article_text(article_text, translated_text)}
-    end
-  end
-
-  defp validate(title, text) when is_binary(title) and is_binary(text) do
-    if String.length(text) >= @min_article_length do
-      :ok
+    with {:ok, %{status: 200, body: body}} <- Req.get(url(), headers: headers),
+         %{title: title, link: link, text: text} <- first_story(body) do
+      %{title: title, text: compose(ElpaisRss.Translate.translate(text), link)}
     else
-      {:error, {:article_too_short, text}}
+      {:ok, %{status: status}} -> {:error, {:feed_status, status}}
+      nil -> {:error, :no_story_with_text}
+      error -> error
     end
   end
 
-  defp validate(_title, _text), do: {:error, :article_missing_title_or_text}
+  defp first_story(body) do
+    {feed, _} = body |> :binary.bin_to_list() |> :xmerl_scan.string(quiet: true)
 
-  defp compose_article_text(article_text, nil), do: article_text <> unsubscribe_link()
-
-  defp compose_article_text(_article_text, translated_text) do
-    translated_text <> unsubscribe_link()
+    ~c"//item"
+    |> :xmerl_xpath.string(feed)
+    |> Stream.map(fn item ->
+      %{
+        title: value(item, ~c"string(title)"),
+        link: value(item, ~c"string(link)"),
+        text: item |> value(~c"string(content:encoded)") |> paragraphs()
+      }
+    end)
+    |> Enum.find(&(String.length(&1.text) >= @min_length))
   end
 
-  defp unsubscribe_link do
-    ~S"""
+  defp value(item, xpath) do
+    {:xmlObj, :string, value} = :xmerl_xpath.string(xpath, item)
+    List.to_string(value)
+  end
 
+  defp paragraphs(html) do
+    html
+    |> Floki.parse_fragment!()
+    |> Floki.find("p")
+    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+    |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "Seguir leyendo")))
+    |> Enum.join("\n\n")
+  end
+
+  defp compose(text, link) do
+    """
+    #{text}
+
+    Artículo completo: #{link}
 
     Unsubscribe: https://amazonaws.us13.list-manage.com/unsubscribe?u=93b41a1871734324d088abc68&id=208637560c
     """

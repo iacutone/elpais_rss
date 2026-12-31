@@ -1,8 +1,6 @@
 defmodule ElpaisRssTest do
   use ExUnit.Case
 
-  import ExUnit.CaptureIO
-
   # Stands in for El País, Gemini, MailChimp and SES, and reports each request to the test
   defmodule FakeServer do
     import Plug.Conn
@@ -28,8 +26,8 @@ defmodule ElpaisRssTest do
     end
   end
 
-  @article "<p>#{String.duplicate("El niño lee el artículo. ", 30)}</p>"
-  @blocked "<p>Please enable JS and disable any ad blocker</p>"
+  @spanish String.duplicate("El niño lee el artículo. ", 10) |> String.trim()
+  @english String.duplicate("The boy reads the article. ", 10) |> String.trim()
 
   setup do
     responses = start_supervised!({Agent, fn -> %{} end})
@@ -49,15 +47,8 @@ defmodule ElpaisRssTest do
 
     put_env(:ex_aws, ses: [scheme: "http://", host: "localhost", port: port])
 
-    stub(responses, "/feed", "application/xml", """
-    <?xml version="1.0" encoding="utf-8"?>
-    <rss version="2.0"><channel><title>EL PAÍS</title>
-    <item><guid>#{url}/article</guid><title>Noticia</title></item>
-    </channel></rss>
-    """)
-
-    stub(responses, "/article", "text/html", page(@article))
-    stub(responses, "/gemini", "application/json", ~s({"candidates":[{"content":{"parts":[{"text":"Hola / Hello"}]}}]}))
+    stub_feed(responses, [{"Noticia de prueba", "<p>#{@spanish}</p><p><a href=\"x\">Seguir leyendo</a></p>"}])
+    stub_gemini(responses, @spanish <> "\n\n" <> @english)
     stub(responses, "/members", "application/json", ~s({"members":[{"email_address":"a@example.com"},{"email_address":"b@example.com"}]}))
     stub(responses, "/", "text/xml", "<SendEmailResponse/>")
 
@@ -74,23 +65,45 @@ defmodule ElpaisRssTest do
 
     assert email["Source"] == "hello@spanish.iacut.one"
     assert email["Message.Subject.Data"] == "Noticia de prueba"
-    assert email["Message.Body.Text.Data"] =~ "Hola / Hello"
+    assert email["Message.Body.Text.Data"] =~ @spanish <> "\n\n" <> @english
+    assert email["Message.Body.Text.Data"] =~ "Artículo completo: https://elpais.com/1"
     assert email["Message.Body.Text.Data"] =~ "Unsubscribe: "
   end
 
-  test "sends the Spanish text when translation fails", %{responses: responses} do
-    stub(responses, "/gemini", "application/json", ~s({"error":{"code":400}}), 400)
+  test "skips stories without enough text", %{responses: responses} do
+    stub_feed(responses, [{"Vacía", ""}, {"Breve", "<p>Corto.</p>"}, {"Completa", "<p>#{@spanish}</p>"}])
 
-    capture_io(fn -> ElpaisRss.run() end)
+    ElpaisRss.run()
 
-    assert_received {:sent, %{"Message.Body.Text.Data" => text}}
-    assert text =~ "El niño lee el artículo."
+    assert_received {:sent, %{"Message.Subject.Data" => "Completa", "Message.Body.Text.Data" => text}}
+    assert text =~ "https://elpais.com/3"
   end
 
-  test "sends nothing when the article page is blocked", %{responses: responses} do
-    stub(responses, "/article", "text/html", page(@blocked), 403)
+  test "sends nothing when no story has text", %{responses: responses} do
+    stub_feed(responses, [{"Vacía", ""}])
 
-    assert_raise RuntimeError, ~r/article_too_short/, fn -> ElpaisRss.run() end
+    assert_raise RuntimeError, ~r/no_story_with_text/, fn -> ElpaisRss.run() end
+    refute_received {:sent, _}
+  end
+
+  test "sends nothing when the feed is blocked", %{responses: responses} do
+    stub(responses, "/feed", "text/html", "<p>Please enable JS</p>", 403)
+
+    assert_raise RuntimeError, ~r/feed_status, 403/, fn -> ElpaisRss.run() end
+    refute_received {:sent, _}
+  end
+
+  test "sends nothing when Gemini returns an error", %{responses: responses} do
+    stub(responses, "/gemini", "application/json", ~s({"error":{"message":"API key not valid"}}), 400)
+
+    assert_raise RuntimeError, ~r/HTTP 400.*API key not valid/, fn -> ElpaisRss.run() end
+    refute_received {:sent, _}
+  end
+
+  test "sends nothing when the answer has no English", %{responses: responses} do
+    stub_gemini(responses, @spanish)
+
+    assert_raise RuntimeError, ~r/too short/, fn -> ElpaisRss.run() end
     refute_received {:sent, _}
   end
 
@@ -110,7 +123,23 @@ defmodule ElpaisRssTest do
     refute error.message =~ "a@example.com"
   end
 
-  defp page(body), do: "<html><head><title>Noticia de prueba</title></head><body><article>#{body}</article></body></html>"
+  defp stub_feed(responses, stories) do
+    items =
+      for {{title, html}, i} <- Enum.with_index(stories, 1) do
+        "<item><title>#{title}</title><link>https://elpais.com/#{i}</link>" <>
+          "<content:encoded><![CDATA[#{html}]]></content:encoded></item>"
+      end
+
+    stub(responses, "/feed", "application/xml", """
+    <?xml version="1.0" encoding="utf-8"?>
+    <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>#{items}</channel></rss>
+    """)
+  end
+
+  defp stub_gemini(responses, text) do
+    body = Jason.encode!(%{candidates: [%{content: %{parts: [%{text: text}]}}]})
+    stub(responses, "/gemini", "application/json", body)
+  end
 
   defp stub(responses, path, type, body, status \\ 200) do
     Agent.update(responses, &Map.put(&1, path, {status, type, body}))
